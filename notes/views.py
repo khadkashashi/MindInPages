@@ -18,11 +18,18 @@ class NoteViewSet(viewsets.ModelViewSet):
     permission_classes = [permissions.IsAuthenticated, NoteAccess]
 
     def get_queryset(self):
+        params = self.request.query_params
         qs = visible_notes(self.request.user)
-        workspace_id = self.request.query_params.get("workspace")
-        if workspace_id:
-            qs = qs.filter(workspace_id=workspace_id)
-        return qs.order_by("-updated_at")
+        if params.get("workspace", "").isdigit():
+            qs = qs.filter(workspace_id=params["workspace"])
+        folder = params.get("folder", "")
+        if folder == "none":
+            qs = qs.filter(folder__isnull=True) 
+        elif folder.isdigit():
+            qs = qs.filter(folder_id=folder)
+        if params.get("tag", "").isdigit():
+            qs = qs.filter(tags__id=params["tag"])
+        return qs.select_related("author").prefetch_related("tags").order_by("-updated_at")
 
     def _check_relations(self, workspace, data):
         folder = data.get("folder")
@@ -51,13 +58,12 @@ class NoteViewSet(viewsets.ModelViewSet):
         if new_visibility and new_visibility != note.visibility:
             if note.author_id != user.id:
                 raise PermissionDenied("Only the author can change who can see a note.")
-            if (
-                new_visibility == Note.Visibility.SHARED
-                and get_role(user, note.workspace) not in WRITE_ROLES
-            ):
+            if (new_visibility == Note.Visibility.SHARED and get_role(user, note.workspace) not in WRITE_ROLES):
                 raise PermissionDenied("Your role can't share notes with the workspace.")
         self._check_relations(note.workspace, serializer.validated_data)
-        NoteVersion.objects.create(note=note, title=note.title, content=note.content, edited_by=user)
+        data = serializer.validated_data
+        if data.get("title", note.title) != note.title or data.get("content", note.content) != note.content:
+            NoteVersion.objects.create(note=note, title=note.title, content=note.content, edited_by=user)
         serializer.save()
 
     def perform_destroy(self, instance):

@@ -3,10 +3,14 @@ from workspaces.models import WorkspaceMember
 from workspaces.permissions import WRITE_ROLES, get_role
 from .models import Note
 
-
+_UNSET = object()  # lets a caller pass a role it already knows
 def visible_notes(user):
-    return Note.objects.filter(Q(author=user) | Q(visibility=Note.Visibility.SHARED),workspace__members__user=user,is_deleted=False)
-
+    """Every note this user may read: their own, plus SHARED notes in workspaces they belong to."""
+    return Note.objects.filter(
+        Q(author=user) | Q(visibility=Note.Visibility.SHARED),
+        workspace__members__user=user,
+        is_deleted=False,
+    )
 
 def can_create_note(user, workspace, visibility):
     role = get_role(user, workspace)
@@ -17,8 +21,9 @@ def can_create_note(user, workspace, visibility):
     return role in WRITE_ROLES
 
 
-def can_edit_note(user, note):
-    role = get_role(user, note.workspace)
+def can_edit_note(user, note, role=_UNSET):
+    if role is _UNSET:
+        role = get_role(user, note.workspace_id)
     if role is None:
         return False
     if note.visibility == Note.Visibility.PRIVATE:
@@ -26,8 +31,9 @@ def can_edit_note(user, note):
     return role in WRITE_ROLES
 
 
-def can_delete_note(user, note):
-    role = get_role(user, note.workspace)
+def can_delete_note(user, note, role=_UNSET):
+    if role is _UNSET:
+        role = get_role(user, note.workspace_id)
     if role is None:
         return False
     if note.visibility == Note.Visibility.PRIVATE:

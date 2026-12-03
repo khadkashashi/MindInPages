@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
+
 import {
   getNote,
   updateNote,
@@ -13,6 +14,7 @@ import {
 import { useWorkspace } from "../context/WorkspaceContext";
 import { canEditRole } from "../utils/roles.ts";
 import AppLayout from "../components/AppLayout";
+import NoteOrganizer from "../components/NoteOrganizer";
 
 export default function NoteDetail() {
   const { id } = useParams();
@@ -26,12 +28,16 @@ export default function NoteDetail() {
   const [error, setError] = useState("");
   const [history, setHistory] = useState<NoteVersion[]>([]);
   const [showHistory, setShowHistory] = useState(false);
+  const [folderId, setFolderId] = useState<number | null>(null);
+  const [tagIds, setTagIds] = useState<number[]>([]);
 
   const load = (n: Note) => {
     setNote(n);
     setTitle(n.title);
     setContent(n.content);
     setVisibility(n.visibility);
+    setFolderId(n.folder);
+    setTagIds(n.tags.map((t) => t.id));
   };
 
   useEffect(() => {
@@ -50,7 +56,9 @@ export default function NoteDetail() {
         title: string;
         content: string;
         visibility?: Visibility;
-      } = { title, content };
+        folder?: number | null;
+        tag_ids?: number[];
+      } = { title, content, folder: folderId, tag_ids: tagIds };
       if (note.is_author && visibility !== note.visibility)
         payload.visibility = visibility;
       const res = await updateNote(Number(id), payload);
@@ -155,6 +163,14 @@ export default function NoteDetail() {
           readOnly={readOnly}
           rows={14}
           className="w-full rounded-2xl border border-[#e3dbcb] bg-white/70 p-5 text-[#3d342a] leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#3d342a]/30"
+        />
+        <NoteOrganizer
+          workspaceId={note.workspace}
+          folderId={folderId}
+          tagIds={tagIds}
+          onFolder={setFolderId}
+          onTags={setTagIds}
+          disabled={readOnly}
         />
         {error && <p className="text-sm text-red-600 mt-3">{error}</p>}
 
